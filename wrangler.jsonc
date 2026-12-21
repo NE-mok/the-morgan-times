@@ -1,0 +1,17 @@
+{
+  "name": "the-morgan-times-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-20",
+  "workers_dev": true,
+  "vars": {
+    "ALLOWED_ORIGINS": "https://ne-mok.github.io"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "the-morgan-times-db",
+      "database_id": "b166c1ee-e33d-48d5-a6da-4b47e73d4e83",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

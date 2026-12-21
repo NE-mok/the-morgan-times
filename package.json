@@ -1,0 +1,14 @@
+{
+  "name": "the-morgan-times-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:local": "wrangler d1 migrations apply DB --local",
+    "db:check": "wrangler d1 migrations list DB --remote",
+    "test": "node --test tests/api.test.mjs"
+  },
+  "engines": {"node": ">=22.13.0"},
+  "devDependencies": {"wrangler": "4.176.1"}
+}

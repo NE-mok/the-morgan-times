@@ -1,0 +1,912 @@
+{
+  "schema_version": 2,
+  "application": "The Morgan Times",
+  "engine": "Cloudflare D1 (SQLite)",
+  "migration": "migrations/0001_initial.sql",
+  "tables": [
+    {
+      "name": "id_sequences",
+      "description": "Global monotonically allocated plan number; internal only.",
+      "id_format": null,
+      "columns": [
+        {
+          "name": "name",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 1,
+          "default_sql": null,
+          "description": "Sequence namespace."
+        },
+        {
+          "name": "last_value",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": "0",
+          "description": "Last allocated plan number; initial value 0."
+        }
+      ],
+      "foreign_keys": [],
+      "indexes": [
+        {
+          "name": "sqlite_autoindex_id_sequences_1",
+          "unique": true,
+          "partial": false,
+          "columns": [
+            "name"
+          ],
+          "sql": null
+        }
+      ],
+      "create_sql": "CREATE TABLE id_sequences (\n    name TEXT NOT NULL PRIMARY KEY CHECK (name = 'plan'),\n    last_value INTEGER NOT NULL DEFAULT 0 CHECK (last_value >= 0)\n) STRICT"
+    },
+    {
+      "name": "plans",
+      "description": "Current plan values; original and edited snapshots in plan_versions.",
+      "id_format": "PLN-{plan_no}",
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 1,
+          "default_sql": null,
+          "description": "Stable server-generated hierarchical identifier."
+        },
+        {
+          "name": "plan_no",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Global numeric plan sequence, never reused."
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "User-entered title."
+        },
+        {
+          "name": "start_date",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Plan start date in Seoul calendar."
+        },
+        {
+          "name": "end_date",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Plan end date in Seoul calendar, inclusive."
+        },
+        {
+          "name": "priority",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "1=low, 2=normal, 3=high."
+        },
+        {
+          "name": "success_criteria",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Observable plan success criteria."
+        },
+        {
+          "name": "estimated_minutes",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Planned duration in whole minutes."
+        },
+        {
+          "name": "carried_improvement",
+          "type": "TEXT",
+          "nullable": true,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Immutable copy of the previous review improvement at plan creation."
+        },
+        {
+          "name": "source_review_id",
+          "type": "TEXT",
+          "nullable": true,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Foreign key to the review whose improvement is carried into a new plan."
+        },
+        {
+          "name": "current_version",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": "1",
+          "description": "Latest snapshot version number."
+        },
+        {
+          "name": "last_todo_no",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": "0",
+          "description": "Last allocated task number for this plan."
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Server-assigned creation instant (UTC)."
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Server-assigned last update instant (UTC)."
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "source_review_id",
+          "references_table": "reviews",
+          "references_column": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "RESTRICT"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_plans_source_review",
+          "unique": false,
+          "partial": false,
+          "columns": [
+            "source_review_id"
+          ],
+          "sql": "CREATE INDEX idx_plans_source_review ON plans(source_review_id)"
+        },
+        {
+          "name": "sqlite_autoindex_plans_2",
+          "unique": true,
+          "partial": false,
+          "columns": [
+            "plan_no"
+          ],
+          "sql": null
+        },
+        {
+          "name": "sqlite_autoindex_plans_1",
+          "unique": true,
+          "partial": false,
+          "columns": [
+            "id"
+          ],
+          "sql": null
+        }
+      ],
+      "create_sql": "CREATE TABLE plans (\n    id TEXT NOT NULL PRIMARY KEY,\n    plan_no INTEGER NOT NULL UNIQUE CHECK (plan_no > 0),\n    title TEXT NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 60),\n    start_date TEXT NOT NULL CHECK (date(start_date, '+0 days') IS start_date),\n    end_date TEXT NOT NULL CHECK (date(end_date, '+0 days') IS end_date AND end_date >= start_date),\n    priority INTEGER NOT NULL CHECK (priority BETWEEN 1 AND 3),\n    success_criteria TEXT NOT NULL CHECK (length(trim(success_criteria)) BETWEEN 1 AND 160),\n    estimated_minutes INTEGER NOT NULL CHECK (estimated_minutes >= 0),\n    carried_improvement TEXT CHECK (carried_improvement IS NULL OR length(trim(carried_improvement)) BETWEEN 1 AND 80),\n    source_review_id TEXT REFERENCES reviews(id) ON DELETE RESTRICT,\n    current_version INTEGER NOT NULL DEFAULT 1 CHECK (current_version > 0),\n    last_todo_no INTEGER NOT NULL DEFAULT 0 CHECK (last_todo_no >= 0),\n    created_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', created_at) IS created_at),\n    updated_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) IS updated_at AND updated_at >= created_at),\n    CHECK (id = 'PLN-' || plan_no),\n    CHECK ((source_review_id IS NULL) = (carried_improvement IS NULL))\n) STRICT"
+    },
+    {
+      "name": "plan_versions",
+      "description": "Append-only plan snapshots, beginning at version 1.",
+      "id_format": "VER-{plan_no}.{version}",
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 1,
+          "default_sql": null,
+          "description": "Stable server-generated hierarchical identifier."
+        },
+        {
+          "name": "plan_id",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Foreign key to plans.id."
+        },
+        {
+          "name": "version",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Plan version sequence starting at 1."
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "User-entered title."
+        },
+        {
+          "name": "start_date",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Plan start date in Seoul calendar."
+        },
+        {
+          "name": "end_date",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Plan end date in Seoul calendar, inclusive."
+        },
+        {
+          "name": "priority",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "1=low, 2=normal, 3=high."
+        },
+        {
+          "name": "success_criteria",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Observable plan success criteria."
+        },
+        {
+          "name": "estimated_minutes",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Planned duration in whole minutes."
+        },
+        {
+          "name": "carried_improvement",
+          "type": "TEXT",
+          "nullable": true,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Immutable copy of the previous review improvement at plan creation."
+        },
+        {
+          "name": "source_review_id",
+          "type": "TEXT",
+          "nullable": true,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Foreign key to the review whose improvement is carried into a new plan."
+        },
+        {
+          "name": "saved_at",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Server-assigned plan snapshot time (UTC)."
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "source_review_id",
+          "references_table": "reviews",
+          "references_column": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "RESTRICT"
+        },
+        {
+          "column": "plan_id",
+          "references_table": "plans",
+          "references_column": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "RESTRICT"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_versions_source_review",
+          "unique": false,
+          "partial": false,
+          "columns": [
+            "source_review_id"
+          ],
+          "sql": "CREATE INDEX idx_versions_source_review ON plan_versions(source_review_id)"
+        },
+        {
+          "name": "sqlite_autoindex_plan_versions_2",
+          "unique": true,
+          "partial": false,
+          "columns": [
+            "plan_id",
+            "version"
+          ],
+          "sql": null
+        },
+        {
+          "name": "sqlite_autoindex_plan_versions_1",
+          "unique": true,
+          "partial": false,
+          "columns": [
+            "id"
+          ],
+          "sql": null
+        }
+      ],
+      "create_sql": "CREATE TABLE plan_versions (\n    id TEXT NOT NULL PRIMARY KEY,\n    plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE RESTRICT,\n    version INTEGER NOT NULL CHECK (version > 0),\n    title TEXT NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 60),\n    start_date TEXT NOT NULL CHECK (date(start_date, '+0 days') IS start_date),\n    end_date TEXT NOT NULL CHECK (date(end_date, '+0 days') IS end_date AND end_date >= start_date),\n    priority INTEGER NOT NULL CHECK (priority BETWEEN 1 AND 3),\n    success_criteria TEXT NOT NULL CHECK (length(trim(success_criteria)) BETWEEN 1 AND 160),\n    estimated_minutes INTEGER NOT NULL CHECK (estimated_minutes >= 0),\n    carried_improvement TEXT CHECK (carried_improvement IS NULL OR length(trim(carried_improvement)) BETWEEN 1 AND 80),\n    source_review_id TEXT REFERENCES reviews(id) ON DELETE RESTRICT,\n    saved_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', saved_at) IS saved_at),\n    UNIQUE (plan_id, version),\n    CHECK (id = 'VER-' || substr(plan_id, 5) || '.' || version),\n    CHECK ((source_review_id IS NULL) = (carried_improvement IS NULL))\n) STRICT"
+    },
+    {
+      "name": "todos",
+      "description": "Tasks belonging to one plan; deleted_at marks soft deletion.",
+      "id_format": "TDO-{plan_no}.{todo_no}",
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 1,
+          "default_sql": null,
+          "description": "Stable server-generated hierarchical identifier."
+        },
+        {
+          "name": "plan_id",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Foreign key to plans.id."
+        },
+        {
+          "name": "todo_no",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Task sequence within its plan."
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "User-entered title."
+        },
+        {
+          "name": "due_date",
+          "type": "TEXT",
+          "nullable": true,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Task deadline in Seoul calendar; null means unset."
+        },
+        {
+          "name": "priority",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "1=low, 2=normal, 3=high."
+        },
+        {
+          "name": "tag",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": "''",
+          "description": "Single task tag without leading #; blank means none."
+        },
+        {
+          "name": "estimated_minutes",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Planned duration in whole minutes."
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": "'open'",
+          "description": "open or done; kept consistent with active completion in a server transaction."
+        },
+        {
+          "name": "last_execution_no",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": "0",
+          "description": "Last allocated execution number for this task."
+        },
+        {
+          "name": "last_completion_no",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": "0",
+          "description": "Last allocated completion number for this task."
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Server-assigned creation instant (UTC)."
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Server-assigned last update instant (UTC)."
+        },
+        {
+          "name": "deleted_at",
+          "type": "TEXT",
+          "nullable": true,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Soft deletion instant (UTC); null means active."
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "plan_id",
+          "references_table": "plans",
+          "references_column": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "RESTRICT"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_todos_plan_priority",
+          "unique": false,
+          "partial": false,
+          "columns": [
+            "plan_id",
+            "deleted_at",
+            "priority",
+            "todo_no"
+          ],
+          "sql": "CREATE INDEX idx_todos_plan_priority ON todos(plan_id, deleted_at, priority DESC, todo_no)"
+        },
+        {
+          "name": "idx_todos_plan_due",
+          "unique": false,
+          "partial": false,
+          "columns": [
+            "plan_id",
+            "deleted_at",
+            "due_date",
+            "todo_no"
+          ],
+          "sql": "CREATE INDEX idx_todos_plan_due ON todos(plan_id, deleted_at, due_date, todo_no)"
+        },
+        {
+          "name": "sqlite_autoindex_todos_2",
+          "unique": true,
+          "partial": false,
+          "columns": [
+            "plan_id",
+            "todo_no"
+          ],
+          "sql": null
+        },
+        {
+          "name": "sqlite_autoindex_todos_1",
+          "unique": true,
+          "partial": false,
+          "columns": [
+            "id"
+          ],
+          "sql": null
+        }
+      ],
+      "create_sql": "CREATE TABLE todos (\n    id TEXT NOT NULL PRIMARY KEY,\n    plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE RESTRICT,\n    todo_no INTEGER NOT NULL CHECK (todo_no > 0),\n    title TEXT NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 80),\n    due_date TEXT CHECK (due_date IS NULL OR date(due_date, '+0 days') IS due_date),\n    priority INTEGER NOT NULL CHECK (priority BETWEEN 1 AND 3),\n    tag TEXT NOT NULL DEFAULT '' CHECK (length(tag) <= 20),\n    estimated_minutes INTEGER NOT NULL CHECK (estimated_minutes >= 0),\n    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done')),\n    last_execution_no INTEGER NOT NULL DEFAULT 0 CHECK (last_execution_no >= 0),\n    last_completion_no INTEGER NOT NULL DEFAULT 0 CHECK (last_completion_no >= 0),\n    created_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', created_at) IS created_at),\n    updated_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) IS updated_at AND updated_at >= created_at),\n    deleted_at TEXT CHECK (deleted_at IS NULL OR (strftime('%Y-%m-%dT%H:%M:%fZ', deleted_at) IS deleted_at AND deleted_at >= created_at)),\n    UNIQUE (plan_id, todo_no),\n    CHECK (id = 'TDO-' || substr(plan_id, 5) || '.' || todo_no)\n) STRICT"
+    },
+    {
+      "name": "executions",
+      "description": "Actual execution records; do not overwrite estimates.",
+      "id_format": "EXE-{plan_no}.{todo_no}.{execution_no}",
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 1,
+          "default_sql": null,
+          "description": "Stable server-generated hierarchical identifier."
+        },
+        {
+          "name": "todo_id",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Foreign key to todos.id."
+        },
+        {
+          "name": "execution_no",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Execution sequence within its task."
+        },
+        {
+          "name": "started_at",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Actual execution start (UTC; precision one minute)."
+        },
+        {
+          "name": "ended_at",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Actual execution end (UTC; precision one minute)."
+        },
+        {
+          "name": "actual_minutes",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Server-calculated positive elapsed whole minutes."
+        },
+        {
+          "name": "blocked_reason",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": "''",
+          "description": "Reason for blockage; empty string means no blockage."
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Server-assigned creation instant (UTC)."
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Server-assigned last update instant (UTC)."
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "todo_id",
+          "references_table": "todos",
+          "references_column": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "RESTRICT"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "idx_executions_todo_start",
+          "unique": false,
+          "partial": false,
+          "columns": [
+            "todo_id",
+            "started_at",
+            "execution_no"
+          ],
+          "sql": "CREATE INDEX idx_executions_todo_start ON executions(todo_id, started_at DESC, execution_no)"
+        },
+        {
+          "name": "sqlite_autoindex_executions_2",
+          "unique": true,
+          "partial": false,
+          "columns": [
+            "todo_id",
+            "execution_no"
+          ],
+          "sql": null
+        },
+        {
+          "name": "sqlite_autoindex_executions_1",
+          "unique": true,
+          "partial": false,
+          "columns": [
+            "id"
+          ],
+          "sql": null
+        }
+      ],
+      "create_sql": "CREATE TABLE executions (\n    id TEXT NOT NULL PRIMARY KEY,\n    todo_id TEXT NOT NULL REFERENCES todos(id) ON DELETE RESTRICT,\n    execution_no INTEGER NOT NULL CHECK (execution_no > 0),\n    started_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', started_at) IS started_at AND substr(started_at, 18, 6) = '00.000'),\n    ended_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', ended_at) IS ended_at AND substr(ended_at, 18, 6) = '00.000' AND ended_at > started_at),\n    actual_minutes INTEGER NOT NULL CHECK (actual_minutes > 0 AND actual_minutes = (unixepoch(ended_at) - unixepoch(started_at)) / 60),\n    blocked_reason TEXT NOT NULL DEFAULT '' CHECK (length(blocked_reason) <= 120),\n    created_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', created_at) IS created_at),\n    updated_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) IS updated_at AND updated_at >= created_at),\n    UNIQUE (todo_id, execution_no),\n    CHECK (id = 'EXE-' || substr(todo_id, 5) || '.' || execution_no)\n) STRICT"
+    },
+    {
+      "name": "completions",
+      "description": "Completion events including canceled events; only one active event per task.",
+      "id_format": "CMP-{plan_no}.{todo_no}.{completion_no}",
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 1,
+          "default_sql": null,
+          "description": "Stable server-generated hierarchical identifier."
+        },
+        {
+          "name": "todo_id",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Foreign key to todos.id."
+        },
+        {
+          "name": "completion_no",
+          "type": "INTEGER",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Completion sequence within its task."
+        },
+        {
+          "name": "idempotency_key",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Unique request identifier, not an authentication secret; a retry cannot insert a second completion event."
+        },
+        {
+          "name": "completed_at",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Completion instant (UTC)."
+        },
+        {
+          "name": "canceled_at",
+          "type": "TEXT",
+          "nullable": true,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Completion cancellation instant (UTC); null means active completion."
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "todo_id",
+          "references_table": "todos",
+          "references_column": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "RESTRICT"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "uq_active_completion",
+          "unique": true,
+          "partial": true,
+          "columns": [
+            "todo_id"
+          ],
+          "sql": "CREATE UNIQUE INDEX uq_active_completion ON completions(todo_id) WHERE canceled_at IS NULL"
+        },
+        {
+          "name": "sqlite_autoindex_completions_3",
+          "unique": true,
+          "partial": false,
+          "columns": [
+            "todo_id",
+            "completion_no"
+          ],
+          "sql": null
+        },
+        {
+          "name": "sqlite_autoindex_completions_2",
+          "unique": true,
+          "partial": false,
+          "columns": [
+            "idempotency_key"
+          ],
+          "sql": null
+        },
+        {
+          "name": "sqlite_autoindex_completions_1",
+          "unique": true,
+          "partial": false,
+          "columns": [
+            "id"
+          ],
+          "sql": null
+        }
+      ],
+      "create_sql": "CREATE TABLE completions (\n    id TEXT NOT NULL PRIMARY KEY,\n    todo_id TEXT NOT NULL REFERENCES todos(id) ON DELETE RESTRICT,\n    completion_no INTEGER NOT NULL CHECK (completion_no > 0),\n    idempotency_key TEXT NOT NULL UNIQUE CHECK (length(idempotency_key) BETWEEN 1 AND 128),\n    completed_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', completed_at) IS completed_at),\n    canceled_at TEXT CHECK (canceled_at IS NULL OR (strftime('%Y-%m-%dT%H:%M:%fZ', canceled_at) IS canceled_at AND canceled_at >= completed_at)),\n    UNIQUE (todo_id, completion_no),\n    CHECK (id = 'CMP-' || substr(todo_id, 5) || '.' || completion_no)\n) STRICT"
+    },
+    {
+      "name": "reviews",
+      "description": "Zero or one review per plan. A subsequent plan links to the source review and copies its improvement.",
+      "id_format": "REV-{plan_no}",
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 1,
+          "default_sql": null,
+          "description": "Stable server-generated hierarchical identifier."
+        },
+        {
+          "name": "plan_id",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Foreign key to plans.id."
+        },
+        {
+          "name": "improvement",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "One actionable improvement for the next plan."
+        },
+        {
+          "name": "created_at",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Server-assigned creation instant (UTC)."
+        },
+        {
+          "name": "updated_at",
+          "type": "TEXT",
+          "nullable": false,
+          "primary_key_position": 0,
+          "default_sql": null,
+          "description": "Server-assigned last update instant (UTC)."
+        }
+      ],
+      "foreign_keys": [
+        {
+          "column": "plan_id",
+          "references_table": "plans",
+          "references_column": "id",
+          "on_update": "NO ACTION",
+          "on_delete": "RESTRICT"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "sqlite_autoindex_reviews_2",
+          "unique": true,
+          "partial": false,
+          "columns": [
+            "plan_id"
+          ],
+          "sql": null
+        },
+        {
+          "name": "sqlite_autoindex_reviews_1",
+          "unique": true,
+          "partial": false,
+          "columns": [
+            "id"
+          ],
+          "sql": null
+        }
+      ],
+      "create_sql": "CREATE TABLE reviews (\n    id TEXT NOT NULL PRIMARY KEY,\n    plan_id TEXT NOT NULL UNIQUE REFERENCES plans(id) ON DELETE RESTRICT,\n    improvement TEXT NOT NULL CHECK (length(trim(improvement)) BETWEEN 1 AND 80),\n    created_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', created_at) IS created_at),\n    updated_at TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) IS updated_at AND updated_at >= created_at),\n    CHECK (id = 'REV-' || substr(plan_id, 5))\n) STRICT"
+    }
+  ],
+  "relationships": [
+    {
+      "from_table": "plans",
+      "column": "source_review_id",
+      "references_table": "reviews",
+      "references_column": "id",
+      "on_update": "NO ACTION",
+      "on_delete": "RESTRICT"
+    },
+    {
+      "from_table": "plan_versions",
+      "column": "source_review_id",
+      "references_table": "reviews",
+      "references_column": "id",
+      "on_update": "NO ACTION",
+      "on_delete": "RESTRICT"
+    },
+    {
+      "from_table": "plan_versions",
+      "column": "plan_id",
+      "references_table": "plans",
+      "references_column": "id",
+      "on_update": "NO ACTION",
+      "on_delete": "RESTRICT"
+    },
+    {
+      "from_table": "todos",
+      "column": "plan_id",
+      "references_table": "plans",
+      "references_column": "id",
+      "on_update": "NO ACTION",
+      "on_delete": "RESTRICT"
+    },
+    {
+      "from_table": "executions",
+      "column": "todo_id",
+      "references_table": "todos",
+      "references_column": "id",
+      "on_update": "NO ACTION",
+      "on_delete": "RESTRICT"
+    },
+    {
+      "from_table": "completions",
+      "column": "todo_id",
+      "references_table": "todos",
+      "references_column": "id",
+      "on_update": "NO ACTION",
+      "on_delete": "RESTRICT"
+    },
+    {
+      "from_table": "reviews",
+      "column": "plan_id",
+      "references_table": "plans",
+      "references_column": "id",
+      "on_update": "NO ACTION",
+      "on_delete": "RESTRICT"
+    }
+  ],
+  "date_rules": {
+    "timezone": "Asia/Seoul",
+    "calendar_dates": "YYYY-MM-DD, Seoul civil date (no UTC conversion)",
+    "timestamps": "YYYY-MM-DDTHH:mm:ss.sssZ, UTC; execution input is interpreted as Seoul time and converted to UTC, displayed in Seoul time",
+    "execution_precision": "whole minutes, seconds and milliseconds zero",
+    "time_unit": "minute, integer",
+    "overdue": "todo.status = open and due_date is not null and due_date < current Seoul date",
+    "execution_duration": "ended_at - started_at in minutes; ended_at > started_at"
+  },
+  "id_rules": {
+    "assignment": "Server only; allocate from monotonic counters. Use atomic D1 batch update + insertion with generated ID read from the updated counter, never MAX or COUNT. No renumbering or reuse after deletion. IDs are checked against parent foreign keys and sequence columns.",
+    "plan_versions": "Create snapshot version 1 with plan creation; update current_version and append new snapshot atomically on actual changes. Existing version rows never updated by API.",
+    "todo_numbers": "plans.last_todo_no",
+    "execution_numbers": "todos.last_execution_no",
+    "completion_numbers": "todos.last_completion_no",
+    "plan_numbers": "id_sequences.last_value WHERE name = 'plan'",
+    "review": "One row maximum per plan; same REV ID on edits."
+  },
+  "business_rules": {
+    "completion": "Explicit complete/reopen endpoints, not toggle. Complete checks idempotency key, rejects key reuse for a different todo, and atomically updates counter, inserts active completion, and updates todo.status. A repeat key returns already-processed result even if completion was later canceled; uq_active_completion also prevents different keys from duplicating an active completion. Reopen targets expected active completion ID, cancels it and sets status open in one transaction; retry must not cancel a subsequent completion.",
+    "soft_delete": "Exclude deleted todos and their executions from review queries. Keep all related rows for audit and export; restore retains original ID and status.",
+    "review": "Aggregate the selected plan's non-deleted todos and associated execution records. Planned = count todos, done = current done count, late = open overdue count, blocked = distinct todos with at least one nonblank blocked reason, estimated = sum todo estimated_minutes, actual = sum execution actual_minutes, difference = actual minus estimated; empty sums are 0. Return evidence matching each metric. Review stores improvement rather than cached aggregates.",
+    "next_plan": "Read existing review on server and copy its improvement into carried_improvement; source_review_id links to the originating review; later review changes do not overwrite copied text.",
+    "security": "Public unauthenticated CRUD for task 6; no sensitive data. Server validates request bodies; parameterized SQL; safe rendering. Future task 7 introduces authenticated ownership.",
+    "export": "Export all six diary tables including soft-deleted and canceled history with IDs and date rules; internal sequence bookkeeping and request identifiers may be omitted from user-facing export."
+  }
+}
