@@ -223,6 +223,22 @@ async function route(req: Request, db: Database): Promise<Response> {
     }
   }
   if(resource==="executions") {
+    if(key&&action==="reassign"&&method==="PATCH") {
+      const eid=id(key,EXE,"execution id"), b=await body(req), tid=id(b.todo_id,TDO,"todo_id"), f=executionFields(b), ts=now();
+      const source=await required(db,"SELECT e.*,t.plan_id FROM executions e JOIN todos t ON t.id=e.todo_id WHERE e.id=? AND t.deleted_at IS NULL",eid);
+      const target=await activeTodo(db,tid);
+      if(source.plan_id!==target.plan_id) return bad("Cannot move an execution to another plan.");
+      if(source.todo_id===tid) return json(await one(db,`UPDATE executions SET started_at=?,ended_at=?,actual_minutes=?,blocked_reason=?,updated_at=max(updated_at,?) WHERE id=? AND EXISTS(SELECT 1 FROM todos WHERE id=executions.todo_id AND deleted_at IS NULL) RETURNING *`,...f,ts,eid)??missing());
+      // Both statements use the same eligibility conditions. A D1 batch is atomic;
+      // retain the source's high-water counter so that retired IDs are never reused.
+      const r=await batch(db,
+        stmt(db,`UPDATE todos SET last_execution_no=last_execution_no+1 WHERE id=? AND deleted_at IS NULL AND EXISTS(
+          SELECT 1 FROM executions e JOIN todos s ON s.id=e.todo_id WHERE e.id=? AND s.deleted_at IS NULL AND s.plan_id=todos.plan_id AND s.id<>todos.id) RETURNING id`,tid,eid),
+        stmt(db,`UPDATE executions SET id=(SELECT 'EXE-'||substr(id,5)||'.'||last_execution_no FROM todos WHERE id=?),
+          todo_id=?,execution_no=(SELECT last_execution_no FROM todos WHERE id=?),started_at=?,ended_at=?,actual_minutes=?,blocked_reason=?,updated_at=max(updated_at,?)
+          WHERE id=? AND EXISTS(SELECT 1 FROM todos s JOIN todos d ON d.plan_id=s.plan_id WHERE s.id=executions.todo_id AND d.id=? AND s.id<>d.id AND s.deleted_at IS NULL AND d.deleted_at IS NULL) RETURNING *`,tid,tid,tid,...f,ts,eid,tid));
+      return json(r[1].results[0]??missing());
+    }
     if(!key&&method==="GET") {
       const tid=id(url.searchParams.get("todo_id"),TDO,"todo_id"); await activeTodo(db,tid);
       return json(await rows(db,"SELECT * FROM executions WHERE todo_id=? ORDER BY execution_no",tid));

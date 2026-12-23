@@ -24,6 +24,7 @@ Base: /api. All request/response JSON uses snake_case. POST/PATCH/PUT require Co
 |POST|/executions|todo_id + execution fields|201 execution|
 |GET|/executions/:id|—|execution|
 |PATCH|/executions/:id|execution fields|updated execution|
+|PATCH|/executions/:id/reassign|todo_id + execution fields|updated execution with reassigned ID|
 |GET|/reviews|plan_id required|review or null|
 |GET|/reviews/:id|—|review|
 |PUT|/reviews|plan_id, improvement|one review per plan, insert or update|
@@ -48,3 +49,6 @@ Summary for a plan: plan, today (Seoul), review, counts {planned,completed,overd
 
 ## Status codes
 200 success, 201 new, 204 preflight, 400 invalid input, 403 browser origin not allowed, 404 record/route not found, 409 completion conflict, 413 body too large, 415 wrong content type, 500 server/db error, 503 schema incomplete. No DB passwords or API keys in responses. CORS is not authentication.
+
+## Execution reassignment
+PATCH /executions/:id/reassign moves one existing execution to an active task within the same plan. The server assigns the destination task’s next execution number and ID, retaining created_at; the source counter never decreases and former IDs are not reused. Gaps in execution numbers are expected. No duplicate row or completion changes. The previous ID is retired, not an audit record. The ordinary PATCH remains available for time/reason-only edits. No migration is required.

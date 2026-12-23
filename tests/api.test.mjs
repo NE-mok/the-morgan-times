@@ -42,6 +42,45 @@ function setup(sqlite) {
     return {data,headers:result.headers};
   };
 }
+test("execution reassignment preserves ID rules, data and counters atomically",async()=>{
+  const db=new DatabaseSync(":memory:",{enableForeignKeyConstraints:true});
+  try{
+    db.exec(schema); const call=setup(db);
+    await call("POST","/api/plans",plan,201);
+    await call("POST","/api/plans",plan,201);
+    for(const plan_id of ["PLN-1","PLN-1","PLN-1","PLN-2"])await call("POST","/api/todos",{...todo,plan_id},201);
+    const f={started_at:"2026-12-20T10:00",ended_at:"2026-12-20T10:25",blocked_reason:"Waiting"};
+    const old=(await call("POST","/api/executions",{...f,todo_id:"TDO-1.1"},201)).data;
+    await call("POST","/api/executions",{...f,blocked_reason:"",todo_id:"TDO-1.2"},201);
+    await call("DELETE","/api/todos/TDO-1.3");
+    const url="/api/executions/EXE-1.1.1/reassign";
+    await call("PATCH",url,{...f,todo_id:"TDO-2.1"},400);
+    await call("PATCH",url,{...f,todo_id:"TDO-1.3"},404);
+    await call("PATCH",url,{...f,todo_id:"TDO-1.9"},404);
+    await call("PATCH",url,{...f,todo_id:"TDO-1.2",ended_at:f.started_at},400);
+    assert.equal((await call("GET","/api/todos/TDO-1.2")).data.last_execution_no,1);
+    db.exec("CREATE TRIGGER reject_move BEFORE UPDATE ON executions WHEN NEW.todo_id<>OLD.todo_id BEGIN SELECT RAISE(ABORT,'test rollback'); END;");
+    await call("PATCH",url,{...f,todo_id:"TDO-1.2"},500);
+    assert.equal((await call("GET","/api/todos/TDO-1.2")).data.last_execution_no,1);
+    assert.equal((await call("GET","/api/executions/EXE-1.1.1")).data.id,old.id);
+    db.exec("DROP TRIGGER reject_move;");
+    const moved=(await call("PATCH",url,{...f,todo_id:"TDO-1.2"})).data;
+    assert.equal(moved.id,"EXE-1.2.2");assert.equal(moved.created_at,old.created_at);assert.equal(moved.actual_minutes,25);
+    await call("PATCH",url,{...f,todo_id:"TDO-1.2"},404);
+    assert.equal((await call("GET","/api/todos/TDO-1.1")).data.last_execution_no,1);
+    assert.equal((await call("GET","/api/todos/TDO-1.2")).data.last_execution_no,2);
+    assert.equal((await call("GET","/api/executions?todo_id=TDO-1.1")).data.length,0);
+    const same=(await call("PATCH","/api/executions/EXE-1.2.2",{...f,ended_at:"2026-12-20T10:30"})).data;
+    assert.equal(same.id,moved.id);assert.equal(same.actual_minutes,30);
+    const summary=(await call("GET","/api/plans/PLN-1/summary")).data;
+    assert.equal(summary.minutes.actual,55);assert.deepEqual(summary.evidence.blocked.map(t=>t.id),["TDO-1.2"]);
+    assert.equal((await call("POST","/api/executions",{...f,todo_id:"TDO-1.1"},201)).data.id,"EXE-1.1.2");
+    const back=(await call("PATCH","/api/executions/EXE-1.2.2/reassign",{...f,todo_id:"TDO-1.1"})).data;
+    assert.equal(back.id,"EXE-1.1.3");assert.equal((await call("GET","/api/todos/TDO-1.2")).data.last_execution_no,2);
+    const exported=(await call("GET","/api/export")).data;
+    assert.equal(exported.executions.length,3);assert.equal(exported.completions.length,0);
+  }finally{db.close()}
+});
 test("schema, CRUD, version history, executions, completion replay, summary, export and persistence",async()=>{
   const dir=mkdtempSync(join(tmpdir(),"morgan-api-")),file=join(dir,"db.sqlite");
   let db=new DatabaseSync(file,{enableForeignKeyConstraints:true});
