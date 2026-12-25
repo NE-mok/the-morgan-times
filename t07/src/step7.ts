@@ -1,3 +1,4 @@
+import {deleteOwnAccount} from "./account-delete.ts";
 import { diaryApi } from "./diary-api.ts";
 import step4 from "./step4.ts";
 import { createAuth } from "./auth.ts";
@@ -19,7 +20,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     let origin:string;
     try { origin = configuredOrigin(env); } catch { return plain(503,"Configuration unavailable"); }
     if (url.origin !== origin) return plain(403,"Origin denied");
-    if (env.DEPLOYMENT_MODE === "production" && request.method === "POST" && request.headers.get("Origin") === origin && ["/api/auth/sign-in/email","/api/auth/sign-up/email"].includes(url.pathname)) {
+    if (env.DEPLOYMENT_MODE === "production" && request.method === "POST" && request.headers.get("Origin") === origin && ["/api/auth/sign-in/email","/api/auth/sign-up/email","/api/account/delete"].includes(url.pathname)) {
       const ip = request.headers.get("CF-Connecting-IP");
       if (!ip) return plain(503,"Authentication unavailable");
       try {
@@ -37,6 +38,7 @@ async function route(request: Request, env: Env): Promise<Response> {
           return Response.json({code:"SESSION_CHANGED"},{status:409,headers});
       } catch { return Response.json({code:"AUTHENTICATION_UNAVAILABLE"},{status:503,headers}); }
     }
+    if (url.pathname === "/api/account/delete") { try { return await deleteOwnAccount(request,env,origin); } catch { return Response.json({code:"ACCOUNT_DELETE_FAILED"},{status:500,headers}); } }
     if (url.pathname.startsWith("/api/auth/") || url.pathname === "/api/health") return step4.fetch(request,env);
     if (url.pathname.startsWith("/api/")) {
       const reply=(status:number,code:string)=>Response.json({code},{status,headers});
@@ -74,3 +76,5 @@ export default {
     return new Response(r.body,{status:r.status,statusText:r.statusText,headers:h});
   }
 };
+
+

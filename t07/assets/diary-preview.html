@@ -169,6 +169,9 @@ blockquote{font-size:2.1em;line-height:1.2;padding:.35em 0 .5em!important}
 #auth-toolbar #auth-name{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #auth-toolbar button{font:inherit;padding:7px 12px;border:1px solid #8c2f24;background:#8c2f24;color:#fff;border-radius:3px;white-space:nowrap}
 #auth-toolbar button:disabled{opacity:.5;cursor:wait}
+#auth-delete{background:#fffdf8!important;color:#8c2f24!important}
+#delete-dialog{border:1px solid #b89f7b;border-radius:6px;background:#fffdf8;color:#392d22;width:min(440px,calc(100vw - 32px));padding:24px;box-shadow:0 12px 60px #0005;font:15px/1.6 Batang,serif}
+#delete-dialog::backdrop{background:#24170eb0}#delete-dialog h2{margin:0 0 12px;color:#8c2f24;font-size:22px}#delete-dialog p{margin:8px 0}#delete-dialog label{display:block;margin-top:12px}#delete-dialog input{display:block;width:100%;box-sizing:border-box;padding:9px;border:1px solid #b89f7b;background:#fff;color:#392d22;font:inherit}#delete-dialog .delete-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}#delete-dialog .delete-actions button{padding:8px 12px;font:inherit;border:1px solid #8c2f24;border-radius:3px;background:#fffdf8;color:#8c2f24}#delete-dialog #delete-submit{background:#8c2f24;color:white}#delete-dialog button:disabled{opacity:.5}#delete-feedback{color:#8c2f24;min-height:1.5em;margin-top:8px}
 #auth-status{font:13px system-ui,sans-serif;color:#8c2f24;max-width:240px}
 #auth-status:empty{display:none}
 html.auth-pending body > :not(#auth-toolbar):not(script){visibility:hidden!important}
@@ -196,22 +199,24 @@ setTimeout(()=>window.morganDoorReveal(),12000);
 </script>
 </head>
 <body class="closed">
-<aside id="auth-toolbar" aria-label="내 계정"><span id="auth-name">인증 확인 중…</span><button id="auth-logout" type="button" disabled>로그아웃</button><span id="auth-status" role="status"></span></aside>
+<aside id="auth-toolbar" aria-label="내 계정"><span id="auth-name">인증 확인 중…</span><button id="auth-logout" type="button" disabled>로그아웃</button><button id="auth-delete" type="button" disabled>계정 삭제</button><span id="auth-status" role="status"></span></aside>
+<dialog id="delete-dialog" aria-labelledby="delete-title"><form id="delete-form"><h2 id="delete-title">계정 삭제</h2><p>이 과제 7 계정과 연결된 계획, 수정 이력, 할 일, 실행·완료 기록 및 회고가 영구적으로 삭제됩니다. 모든 로그인 세션도 종료됩니다.</p><p>삭제 전에 보관 페이지에서 JSON 파일로 내보내기를 권장합니다. 별도로 다운로드한 백업과 과제 6의 원본에는 영향을 주지 않습니다.</p><label for="delete-password">현재 비밀번호</label><input id="delete-password" type="password" autocomplete="current-password" required maxlength="128"/><label for="delete-confirmation">진행하려면 ‘계정 삭제’를 입력하세요.</label><input id="delete-confirmation" type="text" autocomplete="off" required maxlength="10"/><p id="delete-feedback" role="status"></p><div class="delete-actions"><button id="delete-cancel" type="button">취소</button><button id="delete-submit" type="submit">영구 삭제</button></div></form></dialog>
 <script>
 (()=>{
  const name=document.getElementById("auth-name"),button=document.getElementById("auth-logout"),status=document.getElementById("auth-status");
- let logout=false, checking=null, owner=null, retired=false, verified=false, loaded=false;
+ const del=document.getElementById("auth-delete"),dialog=document.getElementById("delete-dialog"),form=document.getElementById("delete-form"),pw=document.getElementById("delete-password"),confirmText=document.getElementById("delete-confirmation"),feedback=document.getElementById("delete-feedback"),submit=document.getElementById("delete-submit"),cancel=document.getElementById("delete-cancel");
+ let logout=false, checking=null, owner=null, retired=false, verified=false, loaded=false, deleting=false;
  let channel=null;
  try{channel=new BroadcastChannel("morgan-auth-change")}catch{}
- const hide=()=>document.documentElement.classList.add("auth-pending");
+ const hide=()=>{del.disabled=true;document.documentElement.classList.add("auth-pending")};
  const show=()=>{if(verified&&loaded&&!retired&&!logout&&document.visibilityState!=="hidden")document.documentElement.classList.remove("auth-pending")};
  const redirect=()=>{retired=true;verified=false;loaded=false;hide();location.replace("/");return false};
- window.morganAuthUser=()=>retired||logout?null:owner;
+ window.morganAuthUser=()=>retired||logout||deleting?null:owner;
  window.morganAuthInvalid=redirect;
  window.morganDataReady=()=>{loaded=true;show()};
  window.morganDataFailed=()=>{loaded=false;hide();status.textContent="기록을 불러오지 못했습니다. 새로고침해 주세요."};
  function check(){
-   if(logout||retired)return Promise.resolve(false);
+   if(logout||retired||deleting)return Promise.resolve(false);
    if(checking)return checking;
    checking=(async()=>{
      try{
@@ -223,7 +228,7 @@ setTimeout(()=>window.morganDoorReveal(),12000);
        if(logout||retired)return false;
        if(!d.user?.id||(owner&&owner!==d.user.id))return redirect();
        owner=d.user.id;verified=true;
-       name.textContent=d.user.name+" 님";button.disabled=false;
+       name.textContent=d.user.name+" 님";button.disabled=false;del.disabled=false;
        if(loaded||!status.textContent)status.textContent="";
        show();return true;
      }catch{verified=false;hide();status.textContent="세션을 확인하지 못했습니다. 새로고침해 주세요.";return false;}
@@ -241,6 +246,23 @@ setTimeout(()=>window.morganDoorReveal(),12000);
      if(!r.ok)throw Error("sign out failed");
      channel?.postMessage("signed-out");redirect();
    }catch{logout=false;button.disabled=false;status.textContent="로그아웃에 실패했습니다. 다시 시도해 주세요.";}
+ });
+ del.addEventListener("click",()=>{if(!verified||retired||logout||deleting||!owner)return;pw.value="";confirmText.value="";feedback.textContent="";dialog.showModal();pw.focus()});
+ cancel.addEventListener("click",()=>{if(!deleting)dialog.close()});
+ dialog.addEventListener("cancel",e=>{if(deleting)e.preventDefault()});
+ dialog.addEventListener("close",()=>{pw.value="";confirmText.value="";feedback.textContent=""});
+ form.addEventListener("submit",async e=>{
+   e.preventDefault();if(deleting||logout||retired||!verified||!owner)return;
+   if(confirmText.value!=="계정 삭제"){feedback.textContent="계정 삭제를 정확히 입력하세요.";return;}
+   deleting=true;submit.disabled=true;cancel.disabled=true;del.disabled=true;button.disabled=true;feedback.textContent="계정 삭제 중…";
+   try{
+     const r=await fetch("/api/account/delete",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json","X-Morgan-User":owner},body:JSON.stringify({password:pw.value,confirmation:"DELETE"})});
+     pw.value="";
+     if(r.status===401||r.status===409){dialog.close();redirect();return;}
+     if(r.ok){const data=await r.json();if(data.success===true){dialog.close();channel?.postMessage("signed-out");redirect();return;}}
+     feedback.textContent=r.status===403?"비밀번호를 확인해 주세요.":r.status===429?"요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.":"삭제 요청을 확인하지 못했습니다. 다시 시도하기 전에 새로고침해 주세요.";
+   }catch{pw.value="";feedback.textContent="연결이 끊겼습니다. 삭제 여부를 확인하려면 새로고침해 주세요.";}
+   finally{deleting=false;submit.disabled=false;cancel.disabled=false;if(!retired){del.disabled=!verified;button.disabled=false;}}
  });
  if(channel)channel.onmessage=()=>{if(!retired){verified=false;hide();redirect()}};
  addEventListener("pageshow",e=>{if(e.persisted)recheck()});
@@ -4654,3 +4676,4 @@ tp();
 </script>
 </body>
 </html>
+

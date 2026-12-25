@@ -1,5 +1,5 @@
 {
-  "name": "the-morgan-times-t07-step8-local",
+  "name": "the-morgan-times-t07-step10-delete-local",
   "main": "src/step7.ts",
   "compatibility_date": "2026-12-20",
   "compatibility_flags": [
@@ -20,11 +20,12 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "t07-step8-local-only",
-      "database_id": "00000000-0000-4000-8000-000000000708",
+      "database_name": "t07-step10-delete-local-only",
+      "database_id": "00000000-0000-4000-8000-000000001010",
       "migrations_dir": "migrations",
       "remote": false
     }
   ],
   "preview_urls": false
 }
+

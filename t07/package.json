@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --local --config wrangler.step8.local.jsonc --persist-to ./.wrangler/t07-step8 --ip 127.0.0.1 --port 8787",
-    "db:local": "wrangler d1 migrations apply DB --local --config wrangler.step8.local.jsonc --persist-to ./.wrangler/t07-step8",
+    "dev": "wrangler dev --local --config wrangler.step8.local.jsonc --persist-to ./.wrangler/t07-step10-delete --ip 127.0.0.1 --port 8787",
+    "db:local": "wrangler d1 migrations apply DB --local --config wrangler.step8.local.jsonc --persist-to ./.wrangler/t07-step10-delete",
     "test": "node tests/auth-local-adapter.mjs",
     "test:live": "node tests/auth-live.mjs",
     "test:page": "node tests/page-live.mjs",
@@ -15,7 +15,9 @@
     "prepare:production": "node scripts/prepare-production.mjs",
     "test:security": "node tests/security-local.mjs",
     "test:security:live": "node tests/security-live.mjs",
-    "test:limit:live": "node tests/rate-limit-live.mjs"
+    "test:limit:live": "node tests/rate-limit-live.mjs",
+    "test:delete": "node tests/account-delete-local.mjs",
+    "test:delete:live": "node tests/account-delete-live.mjs"
   },
   "engines": {
     "node": ">=22.13.0"
