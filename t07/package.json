@@ -1,0 +1,29 @@
+{
+  "name": "the-morgan-times-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --config wrangler.step8.local.jsonc --persist-to ./.wrangler/t07-step8 --ip 127.0.0.1 --port 8787",
+    "db:local": "wrangler d1 migrations apply DB --local --config wrangler.step8.local.jsonc --persist-to ./.wrangler/t07-step8",
+    "test": "node tests/auth-local-adapter.mjs",
+    "test:live": "node tests/auth-live.mjs",
+    "test:page": "node tests/page-live.mjs",
+    "test:ownership": "node tests/ownership-local.mjs",
+    "test:ownership:live": "node tests/ownership-live.mjs",
+    "test:diary": "node tests/diary-local.mjs",
+    "test:diary:live": "node tests/diary-live.mjs",
+    "prepare:production": "node scripts/prepare-production.mjs",
+    "test:security": "node tests/security-local.mjs",
+    "test:security:live": "node tests/security-live.mjs",
+    "test:limit:live": "node tests/rate-limit-live.mjs"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.1"
+  },
+  "dependencies": {
+    "better-auth": "1.7.32"
+  }
+}

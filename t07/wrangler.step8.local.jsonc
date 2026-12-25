@@ -1,0 +1,30 @@
+{
+  "name": "the-morgan-times-t07-step8-local",
+  "main": "src/step7.ts",
+  "compatibility_date": "2026-12-20",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "assets": {
+    "directory": "./assets",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "vars": {
+    "AUTH_BASE_URL": "http://127.0.0.1:8787",
+    "DEPLOYMENT_MODE": "local"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "t07-step8-local-only",
+      "database_id": "00000000-0000-4000-8000-000000000708",
+      "migrations_dir": "migrations",
+      "remote": false
+    }
+  ],
+  "preview_urls": false
+}

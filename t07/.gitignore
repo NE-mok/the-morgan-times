@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+.dev.vars*
+.env*
+!.env.example
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+wrangler.step8.production.jsonc

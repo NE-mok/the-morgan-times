@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+export async function ownershipChecks(send,{legacyId,origin='http://127.0.0.1:8787'}={}){
+ const prefix=randomBytes(6).toString('hex'),password=randomBytes(24).toString('hex');
+ let count=0;
+ const request=async(method,path,status,cookie,body,extra={})=>{
+  const r=await send(new Request(origin+path,{method,headers:{Origin:origin,...(cookie?{Cookie:cookie}:{}),...(body===undefined?{}:{'Content-Type':'application/json'}),...extra},...(body===undefined?{}:{body:JSON.stringify(body)})}));
+  const data=await r.json();assert.equal(r.status,status,method+' '+path+' '+JSON.stringify(data));assert.equal(r.headers.get('cache-control'),'no-store');
+  count++;console.log(method+' '+path.replace(/user_id=[^&]+/,'user_id=[MASKED]')+' -> '+status);return {data,response:r};
+ };
+ const call=async(...args)=>(await request(...args)).data;
+ const signup=async(letter)=>{const email=`step6-${prefix}-${letter}@example.invalid`; const {data,response}=await request('POST','/api/auth/sign-up/email',200,null,{name:'Local test '+letter,email,password});const c=response.headers.getSetCookie().find(x=>x.startsWith((origin.startsWith('https:')?'__Secure-':'')+'better-auth.session_token='));assert.ok(c);return {id:data.user.id,cookie:c.split(';')[0]};};
+ assert.equal((await call('GET','/api/health',200,null)).stage,origin.startsWith('https:')?'T07-STEP8-PRODUCTION':'T07-STEP7-LOCAL');
+ const A=await signup('A'),B=await signup('B');assert.notEqual(A.id,B.id);
+ const plan=(title)=>({title,start_date:'2026-12-01',end_date:'2026-12-31',priority:3,success_criteria:'Test records only',estimated_minutes:60});
+ const task=(plan_id,title)=>({plan_id,title,due_date:'2026-12-20',priority:2,tag:'test',estimated_minutes:30});
+ const ex=(todo_id)=>({todo_id,started_at:'2026-12-20T10:00',ended_at:'2026-12-20T10:30',blocked_reason:'test'});
+ for(const path of ['/api/plans','/api/state','/api/export','/api/todos?plan_id=PLN-1'])await call('GET',path,401,null);
+ await call('POST','/api/plans',401,null,plan('Anonymous'));
+ assert.deepEqual(await call('GET','/api/plans',200,A.cookie),[]);assert.deepEqual(await call('GET','/api/plans',200,B.cookie),[]);
+ if(legacyId){for(const u of [A,B]){await call('GET','/api/plans/'+legacyId,404,u.cookie);await call('PATCH','/api/plans/'+legacyId,404,u.cookie,plan('takeover'));}}
+ await call('POST','/api/plans',403,A.cookie,plan('wrong origin'),{Origin:'https://example.invalid'});
+ const pa=await call('POST','/api/plans',201,A.cookie,{...plan('A private '+prefix),user_id:B.id});assert.equal(pa.user_id,A.id);
+ const pb=await call('POST','/api/plans',201,B.cookie,plan('B private '+prefix));assert.equal(pb.user_id,B.id);assert.notEqual(pa.id,pb.id);
+ const ta=await call('POST','/api/todos',201,A.cookie,task(pa.id,'A task')),ta2=await call('POST','/api/todos',201,A.cookie,task(pa.id,'A task 2'));
+ const tb=await call('POST','/api/todos',201,B.cookie,task(pb.id,'B task'));
+ const ea=await call('POST','/api/executions',201,A.cookie,ex(ta.id)),eb=await call('POST','/api/executions',201,B.cookie,ex(tb.id));
+ const ra=await call('PUT','/api/reviews',200,A.cookie,{plan_id:pa.id,improvement:'A review'}),rb=await call('PUT','/api/reviews',200,B.cookie,{plan_id:pb.id,improvement:'B review'});
+ const key='same-client-key-'+prefix;
+ const ca=await call('POST',`/api/todos/${ta.id}/complete`,201,A.cookie,{idempotency_key:key,expected_completion_no:0});
+ const cb=await call('POST',`/api/todos/${tb.id}/complete`,201,B.cookie,{idempotency_key:key,expected_completion_no:0});assert.notEqual(ca.completion.id,cb.completion.id);
+ const replay=await call('POST',`/api/todos/${ta.id}/complete`,200,A.cookie,{idempotency_key:key,expected_completion_no:0});assert.equal(replay.completion.id,ca.completion.id);
+ const getState=async(cookie)=>{const s=await call('GET','/api/state',200,cookie);delete s.exported_at;return s;};
+ const beforeA=await getState(A.cookie),beforeB=await getState(B.cookie);
+ for(const [attacker,victim,other,pl,to,execution,rev,completion] of [[B,A,pb,pa,ta,ea,ra,ca],[A,B,pa,pb,tb,eb,rb,cb]]){
+  const c=attacker.cookie;
+  for(const path of [`/api/plans/${pl.id}`,`/api/plans/${pl.id}/versions`,`/api/plans/${pl.id}/summary`,`/api/todos?plan_id=${pl.id}`,`/api/todos/${to.id}`,`/api/executions?todo_id=${to.id}`,`/api/executions/${execution.id}`,`/api/reviews?plan_id=${pl.id}`,`/api/reviews/${rev.id}`])await call('GET',path,404,c);
+  await call('PATCH',`/api/plans/${pl.id}`,404,c,plan('forged'));
+  await call('POST','/api/plans',404,c,{...plan('forged'),source_review_id:rev.id});
+  await call('POST','/api/todos',404,c,task(pl.id,'forged'));
+  await call('PATCH',`/api/todos/${to.id}`,404,c,task(pl.id,'forged'));
+  await call('DELETE',`/api/todos/${to.id}`,404,c);
+  await call('POST',`/api/todos/${to.id}/complete`,404,c,{idempotency_key:'forged',expected_completion_no:0});
+  await call('POST',`/api/todos/${to.id}/reopen`,404,c,{completion_id:completion.completion.id});
+  const own=attacker===A?ta:tb, ownExe=attacker===A?ea:eb;
+  await call('POST',`/api/todos/${own.id}/reopen`,404,c,{completion_id:completion.completion.id});
+  await call('POST','/api/executions',404,c,ex(to.id));
+  await call('PATCH',`/api/executions/${execution.id}`,404,c,ex(to.id));
+  await call('PATCH',`/api/executions/${execution.id}/reassign`,404,c,ex(own.id));
+  await call('PATCH',`/api/executions/${ownExe.id}/reassign`,404,c,ex(to.id));
+  await call('PUT','/api/reviews',404,c,{plan_id:pl.id,improvement:'forged'});
+  const list=await call('GET',`/api/plans?user_id=${encodeURIComponent(victim.id)}`,200,c);assert.deepEqual(list.map(x=>x.id),[other.id]);
+  const {data:exp,response}=await request('GET','/api/export',200,c);assert.ok(response.headers.get('content-disposition').includes('attachment'));delete exp.exported_at;
+  assert.deepEqual(exp,attacker===A?beforeA:beforeB);assert.equal(exp.plans.length,1);assert.equal(exp.plan_versions.length,1);assert.equal(exp.todos.length,attacker===A?2:1);assert.equal(exp.executions.length,1);assert.equal(exp.completions.length,1);assert.equal(exp.reviews.length,1);
+ }
+ assert.deepEqual(await getState(A.cookie),beforeA);assert.deepEqual(await getState(B.cookie),beforeB);console.log('Cross-account read/write/summary/export/reassign isolation and zero unauthorized changes: PASS');
+ await call('PATCH',`/api/plans/${pa.id}`,200,A.cookie,{...plan('A updated'),user_id:B.id});
+ const version=await call('GET',`/api/plans/${pa.id}/versions`,200,A.cookie);assert.equal(version.length,2);
+ await call('PATCH',`/api/todos/${ta2.id}`,200,A.cookie,task(pa.id,'A updated task'));
+ const moved=await call('PATCH',`/api/executions/${ea.id}/reassign`,200,A.cookie,ex(ta2.id));assert.equal(moved.todo_id,ta2.id);
+ await call('GET',`/api/executions/${ea.id}`,404,A.cookie);
+ await call('PATCH',`/api/executions/${moved.id}`,200,A.cookie,ex(ta2.id));
+ await call('POST',`/api/todos/${ta.id}/reopen`,200,A.cookie,{completion_id:ca.completion.id});
+ await call('DELETE',`/api/todos/${ta.id}`,200,A.cookie);
+ const summary=await call('GET',`/api/plans/${pa.id}/summary`,200,A.cookie);assert.equal(summary.counts.planned,1);assert.equal(summary.minutes.actual,30);
+ const carried=await call('POST','/api/plans',201,A.cookie,{...plan('A next'),source_review_id:ra.id});assert.equal(carried.carried_improvement,ra.improvement);
+ assert.deepEqual(await getState(B.cookie),beforeB);console.log('Authorized mutations, version history, completion replay, review carry-over: PASS');
+ await call('POST','/api/auth/sign-out',200,A.cookie,{});await call('GET','/api/state',401,A.cookie);await call('POST','/api/plans',401,A.cookie,plan('expired'));
+ await call('POST','/api/auth/sign-out',200,B.cookie,{});await call('GET','/api/export',401,B.cookie);
+ console.log(`STEP 6 ownership checks: PASS (${count} HTTP assertions; disposable test accounts; no credentials printed)`);
+}
